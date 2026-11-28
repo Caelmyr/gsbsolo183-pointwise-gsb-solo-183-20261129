@@ -1,0 +1,15 @@
+name: shimfolio-186
+services:
+  workbench:
+    build: .
+    image: shimfolio-inspection:186
+    init: true
+    network_mode: bridge
+    ports:
+      - "127.0.0.1:${SHIMFOLIO_PORT:-8261}:8080"
+    environment:
+      SHIMFOLIO_DATA: /data
+    volumes:
+      - survey-evidence:/data
+volumes:
+  survey-evidence:
