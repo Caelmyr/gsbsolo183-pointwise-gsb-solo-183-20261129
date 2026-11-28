@@ -49,6 +49,18 @@ CREATE TABLE IF NOT EXISTS spot(
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS spots_by_capture ON spot(capture_id);
+CREATE TABLE IF NOT EXISTS seating_plan(
+  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspace(id),
+  title TEXT NOT NULL, plan_input TEXT NOT NULL, plan_report TEXT NOT NULL,
+  selection TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS seating_by_workspace ON seating_plan(workspace_id);
+CREATE TABLE IF NOT EXISTS repeat_check(
+  id TEXT PRIMARY KEY, seating_plan_id TEXT NOT NULL REFERENCES seating_plan(id),
+  workspace_id TEXT NOT NULL REFERENCES workspace(id),
+  request TEXT NOT NULL, report TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS repeats_by_seating ON repeat_check(seating_plan_id);
 """
 
 
@@ -68,6 +80,8 @@ OPERATIONS_RESULT_LIMIT = 96
 CAPTURE_LIMIT = 36
 SPOT_LIMIT = 200
 WORKSPACE_LIMIT = 100
+SEATING_PLAN_LIMIT = 64
+REPEAT_CHECK_LIMIT = 96
 FRAME_BLOB_LIMIT = 12 * 1024**2
 RESULT_BLOB_LIMIT = 35 * 1024**2
 
@@ -463,3 +477,84 @@ class WorkspaceStore:
         with closing(self.connect()) as conn:
             rows = conn.execute("SELECT * FROM review WHERE result_id=? ORDER BY revision", (result.id,)).fetchall()
         return [dict(row) for row in rows]
+
+    # -- Rigid gauge-plate seating plans and repeat-loading checks -------
+
+    def list_seating_plans(self, workspace_id):
+        key = record_id(workspace_id, "survey")
+        self.find_workspace(key)
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM seating_plan WHERE workspace_id=? ORDER BY rowid DESC,id", (key,)
+            ).fetchall()
+        plans = []
+        for row in rows:
+            plans.append({
+                "id": row["id"], "workspace_id": row["workspace_id"], "title": row["title"],
+                "plan_input": json.loads(row["plan_input"]), "plan_report": json.loads(row["plan_report"]),
+                "selection": json.loads(row["selection"]), "created_at": row["created_at"],
+            })
+        return plans
+
+    def find_seating_plan(self, plan_id, workspace_id=None):
+        key = record_id(plan_id, "seating plan")
+        with closing(self.connect()) as conn:
+            row = conn.execute("SELECT * FROM seating_plan WHERE id=?", (key,)).fetchone()
+        if row is None or (workspace_id is not None and row["workspace_id"] != workspace_id):
+            raise MissingRecord("The seating plan does not exist in this survey.")
+        return {
+            "id": row["id"], "workspace_id": row["workspace_id"], "title": row["title"],
+            "plan_input": json.loads(row["plan_input"]), "plan_report": json.loads(row["plan_report"]),
+            "selection": json.loads(row["selection"]), "created_at": row["created_at"],
+        }
+
+    def save_seating_plan(self, workspace_id, title, plan_input, plan_report, selection):
+        key = record_id(workspace_id, "survey")
+        self.find_workspace(key)
+        identity = uuid4().hex
+        with self.transaction() as conn:
+            count = conn.execute("SELECT count(*) FROM seating_plan WHERE workspace_id=?", (key,)).fetchone()[0]
+            if count >= SEATING_PLAN_LIMIT:
+                raise InputError("This survey has reached its seating plan limit.")
+            conn.execute(
+                "INSERT INTO seating_plan (id,workspace_id,title,plan_input,plan_report,selection,created_at) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (identity, key, title, json_text(plan_input), json_text(plan_report),
+                 json_text(selection), now_iso()),
+            )
+        return self.find_seating_plan(identity)
+
+    def list_repeat_checks(self, plan_id):
+        plan = self.find_seating_plan(plan_id)
+        with closing(self.connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM repeat_check WHERE seating_plan_id=? ORDER BY rowid DESC,id", (plan_id,)
+            ).fetchall()
+        return [{"id": row["id"], "seating_plan_id": row["seating_plan_id"],
+                 "workspace_id": row["workspace_id"], "request": json.loads(row["request"]),
+                 "report": json.loads(row["report"]), "created_at": row["created_at"]} for row in rows]
+
+    def find_repeat_check(self, repeat_id):
+        key = record_id(repeat_id, "repeat check")
+        with closing(self.connect()) as conn:
+            row = conn.execute("SELECT * FROM repeat_check WHERE id=?", (key,)).fetchone()
+        if row is None:
+            raise MissingRecord("The repeat-loading check does not exist.")
+        return {"id": row["id"], "seating_plan_id": row["seating_plan_id"],
+                "workspace_id": row["workspace_id"], "request": json.loads(row["request"]),
+                "report": json.loads(row["report"]), "created_at": row["created_at"]}
+
+    def save_repeat_check(self, plan, request, report):
+        identity = uuid4().hex
+        with self.transaction() as conn:
+            count = conn.execute(
+                "SELECT count(*) FROM repeat_check WHERE seating_plan_id=?", (plan["id"],)
+            ).fetchone()[0]
+            if count >= REPEAT_CHECK_LIMIT:
+                raise InputError("This seating plan has reached its repeat-check limit.")
+            conn.execute(
+                "INSERT INTO repeat_check VALUES (?,?,?,?,?,?)",
+                (identity, plan["id"], plan["workspace_id"], json_text(request),
+                 json_text(report), now_iso()),
+            )
+        return self.find_repeat_check(identity)

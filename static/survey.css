@@ -118,8 +118,22 @@ dialog::backdrop{background:#22263aa3}
 dialog label{display:block;margin:9px 0}
 .dialog-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:15px}
 .form-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+.seating-grid{display:grid;grid-template-columns:minmax(300px,430px) minmax(0,1fr);gap:18px;align-items:start}
+.seating-input textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;resize:vertical}
+.seating-input label{display:block;margin:9px 0}
+.seating-output h3{margin:16px 0 7px;font-size:14px}
+.seating-status{font-size:12px;color:var(--soft);margin-bottom:8px}
+.arrangement-card{width:100%;text-align:left;padding:10px;border:1px solid var(--line);border-radius:5px;background:var(--paper);margin-bottom:7px}
+.arrangement-card[aria-pressed=true]{border-color:#b78a72;background:var(--foam)}
+.arrangement-card h4{margin:0 0 5px;font-size:13px}
+.arrangement-card .kv{font-size:11px;color:var(--soft);display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:2px 10px}
+.verdict-verified,.verdict-held,.verdict-within{color:#2c6b37;font-weight:600}
+.verdict-exceeded,.verdict-violated,.verdict-inconsistent{color:#8a2f2f;font-weight:600}
+.verdict-inconclusive,.verdict-indeterminate{color:#9a6a16;font-weight:600}
+#seating-detail{margin-top:18px;padding:12px;border:1px solid var(--line);background:var(--paper);border-radius:5px}
+#repeat-form{margin-top:10px}
 @media(max-width:990px){.workspace{grid-template-columns:150px minmax(0,1fr) 213px}.capture-rail,.tool-rail,.centre{padding-inline:9px}}
-@media(max-width:760px){.workspace{grid-template-columns:minmax(0,1fr)}.capture-rail,.tool-rail{border:none;border-top:1px solid var(--line)}.capture-rail #capture-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:5px}.masthead{flex-wrap:wrap;gap:9px}.mast-actions{margin-left:0}}
+@media(max-width:760px){.workspace{grid-template-columns:minmax(0,1fr)}.capture-rail,.tool-rail{border:none;border-top:1px solid var(--line)}.capture-rail #capture-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:5px}.masthead{flex-wrap:wrap;gap:9px}.mast-actions{margin-left:0}.seating-grid{grid-template-columns:minmax(0,1fr)}}
 
 #control-patches{margin:9px 0;display:grid;gap:7px}
 .control-patch-fields{display:grid;gap:5px;grid-template-columns:1fr;min-width:0}

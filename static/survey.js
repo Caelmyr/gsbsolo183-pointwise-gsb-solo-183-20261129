@@ -24,7 +24,7 @@ const palettes = {
   gray:"linear-gradient(90deg,#161719,#f8f8f8)",
   moss:"linear-gradient(90deg,#0a181a,#167053,#abc069,#f9efa7)",
 };
-const tabs = ["measure", "results", "exchange"];
+const tabs = ["measure", "results", "seating", "exchange"];
 
 const fetchJSON = async (url, opts = {}) => {
   const response = await fetch(url, opts);
@@ -516,6 +516,7 @@ function showTab(key) {
     if (tab === key) element(tab + "-tab").setAttribute("aria-current", "page");
     else element(tab + "-tab").removeAttribute("aria-current");
   }
+  if (key === "seating" && state.survey) listSeatingPlans().catch(err);
 }
 async function listFindings() {
   if (!state.survey) return;
@@ -713,6 +714,255 @@ click("restore-exchange",async () => {
   await loadSurvey(data.survey.id);
   notice("Restored " + data.results + " findings for independent review.");
 });
+// ---------------------------------------------------------------------------
+// Rigid gauge-plate seating and repeat verification
+// ---------------------------------------------------------------------------
+
+const seatingState = { preview: null, chosen: null, plan: null };
+
+const SAMPLE_FEET = [
+  ["f0", 0, 0, 10, 0], ["f1", 10, 0, 10, 0], ["f2", 10, 10, 10, 0],
+  ["f3", 0, 10, 10, 0], ["f4", 10, 5, 10, 0], ["f5", 0, 5, 10, 0],
+];
+const rowsToText = rows => rows.map(row => row.join(", ")).join("\n");
+
+function numberList(text, name, width) {
+  const lines = text.split("\n").map(line => line.trim()).filter(Boolean);
+  if (!lines.length) throw new Error("Enter at least one " + name + " row.");
+  return lines.map((line, index) => {
+    const cells = line.split(",").map(cell => cell.trim());
+    if (cells.length !== width) throw new Error(`${name} row ${index + 1} needs ${width} comma-separated values.`);
+    return cells;
+  });
+}
+
+function seatingPayload() {
+  const feet = numberList(element("seating-feet").value, "support foot", 5).map(cells => {
+    const [id, x, y, lit, missed] = cells;
+    const row = { id, position: [Number(x), Number(y)], lit: Number(lit) };
+    if (missed !== "") row.missed = Number(missed);
+    return row;
+  });
+  const work_area = numberList(element("seating-work").value, "work-area point", 2)
+    .map(cells => [Number(cells[0]), Number(cells[1])]);
+  const windows = numberList(element("seating-windows").value, "probe window", 4).map(cells => ({
+    id: cells[0], position: [Number(cells[1]), Number(cells[2])], height_limit: Number(cells[3]),
+  }));
+  const payload = {
+    reading_error: Number(element("seating-error").value),
+    feet, work_area, windows,
+  };
+  const thickness = element("seating-shim-thickness").value;
+  if (thickness !== "") {
+    const allowed = element("seating-shim-feet").value.split(",").map(item => item.trim()).filter(Boolean);
+    payload.shim = { thickness: Number(thickness), allowed_feet: allowed };
+  }
+  return payload;
+}
+
+function paintWindowSummary(report) {
+  const target = element("seating-window-summary");
+  target.replaceChildren(...report.window_summary.map(row => {
+    const card = make("div", undefined, "arrangement-card");
+    card.append(
+      make("h4", `${row.window} · limit ${row.limit}`),
+      make("div", `Plate-bottom band ${valueLabel(row.min_plate_bottom)} … ${valueLabel(row.max_plate_bottom)}`),
+      make("div", row.guaranteed_usable ? "Guaranteed usable in every explaining pose"
+                                        : "Not guaranteed — some explaining pose reaches the limit",
+           row.guaranteed_usable ? "verdict-held" : "verdict-inconclusive"),
+    );
+    return card;
+  }));
+}
+
+function paintArrangements(report) {
+  const target = element("seating-arrangements");
+  if (!report.arrangements.length) {
+    target.replaceChildren(make("p", "No standing seating arrangement: the work area cannot be carried without penetrating a foot."));
+    return;
+  }
+  target.replaceChildren(...report.arrangements.map((arrangement, index) => {
+    const card = make("button", undefined, "arrangement-card");
+    card.type = "button";
+    card.setAttribute("aria-pressed", String(seatingState.chosen === index));
+    const title = (arrangement.shim_foot ? `Shim on ${arrangement.shim_foot} (${arrangement.shim_thickness})` : "No shim")
+      + " · " + arrangement.contact_feet.length + " contact feet";
+    const kv = make("div", undefined, "kv");
+    kv.append(
+      make("span", "Contacts: " + arrangement.contact_feet.join(", ")),
+      make("span", "Plane z = " + `${arrangement.witness_plane.a}x + ${arrangement.witness_plane.b}y + ${arrangement.witness_plane.c}`),
+    );
+    const windows = make("div");
+    for (const row of arrangement.windows) {
+      const line = make("label", undefined, "check");
+      const checkbox = make("input");
+      checkbox.type = "checkbox";
+      checkbox.value = row.window;
+      checkbox.checked = row.guaranteed_usable;
+      checkbox.disabled = !row.guaranteed_usable;
+      line.append(checkbox, `${row.window}: max ${valueLabel(row.max_plate_bottom)} / limit ${row.limit} · `
+        + (row.guaranteed_usable ? "guaranteed usable" : "not guaranteed"));
+      line.classList.add(row.guaranteed_usable ? "verdict-held" : "verdict-inconclusive");
+      windows.append(line);
+    }
+    card.append(make("h4", title), kv, windows);
+    card.addEventListener("click", () => {
+      seatingState.chosen = index;
+      element("seating-save").disabled = false;
+      paintArrangements(report);
+    });
+    return card;
+  }));
+}
+
+async function previewSeating() {
+  if (!state.survey) throw new Error("Open a survey first.");
+  const plan_input = seatingPayload();
+  const report = await fetchJSON(surveyURL("seating/preview"), json({ ...plan_input }));
+  seatingState.preview = { plan_input, report };
+  seatingState.chosen = null;
+  element("seating-save").disabled = true;
+  element("seating-status").textContent =
+    `${report.arrangement_count} standing arrangement(s) · ${report.feet.length} feet · reading error ${report.reading_error}`;
+  paintArrangements(report);
+  paintWindowSummary(report);
+  notice("Seating preview complete.");
+}
+
+async function saveSeating() {
+  if (!state.survey) throw new Error("Open a survey first.");
+  const { plan_input, report } = seatingState.preview || {};
+  if (!report || seatingState.chosen === null) throw new Error("Preview and choose a standing arrangement first.");
+  const arrangement = report.arrangements[seatingState.chosen];
+  const cards = element("seating-arrangements").querySelectorAll(".arrangement-card");
+  const checked = cards[seatingState.chosen]?.querySelectorAll("input:checked");
+  const kept = Array.from(checked || []).map(input => input.value);
+  if (!kept.length) throw new Error("Select at least one guaranteed window to keep.");
+  const saved = await fetchJSON(surveyURL("seating"), json({
+    title: element("seating-title").value || "Seating plan",
+    plan_input,
+    selection: { shim_foot: arrangement.shim_foot, contact_feet: arrangement.contact_feet, kept_windows: kept },
+  }));
+  notice("Seating plan saved.");
+  await listSeatingPlans();
+  await openSeatingPlan(saved.id);
+}
+
+async function listSeatingPlans() {
+  if (!state.survey) return;
+  const data = await fetchJSON(surveyURL("seating"));
+  const target = element("seating-plans");
+  target.replaceChildren(...(data.plans.length ? data.plans : [make("p", "No seating plans saved yet.")]).map(plan => {
+    const button = make("button", `${plan.title} · ${plan.selection.contact_feet.length} contacts`);
+    button.setAttribute("aria-pressed", String(seatingState.plan?.id === plan.id));
+    button.addEventListener("click", () => openSeatingPlan(plan.id).catch(err));
+    return button;
+  }));
+}
+
+function tableBlock(rows, columns) {
+  if (!rows || !rows.length) return make("p", "—");
+  const table = make("table");
+  const header = make("tr");
+  header.append(...columns.map(name => make("th", itemLabel(name))));
+  table.append(header);
+  for (const row of rows) {
+    const tr = make("tr");
+    tr.append(...columns.map(name => make("td", valueLabel(row[name]))));
+    table.append(tr);
+  }
+  const scroll = make("div", undefined, "table-scroll");
+  scroll.append(table);
+  const detail = make("details", undefined, "data-block");
+  detail.append(make("summary", `${rows.length} row(s)`), scroll);
+  detail.open = true;
+  return detail;
+}
+
+async function openSeatingPlan(planId) {
+  const plan = await fetchJSON("/api/seating/" + planId);
+  seatingState.plan = plan;
+  element("seating-detail").hidden = false;
+  element("seating-detail-title").textContent = plan.title;
+  const sel = plan.selection;
+  element("seating-detail-info").textContent =
+    `Shim: ${sel.shim_foot || "none"} · contacts: ${sel.contact_feet.join(", ")} · kept windows: ${sel.kept_windows.join(", ")}`;
+  element("seating-selection").replaceChildren(
+    tableBlock(plan.plan_report.window_summary,
+               ["window", "limit", "min_plate_bottom", "max_plate_bottom", "guaranteed_usable"]),
+  );
+  element("repeat-loading-a").value = rowsToText(plan.plan_input.feet.map(f => [f.id, f.lit, f.missed ?? 0]));
+  element("repeat-loading-b").value = rowsToText(plan.plan_input.feet.map(f => [f.id, f.lit, f.missed ?? 0]));
+  element("repeat-points").value = plan.plan_input.work_area.map(p => p.join(", ")).join("\n");
+  paintRepeatHistory(plan.repeat_checks);
+  listSeatingPlans();
+}
+
+function verdictClass(status) {
+  return "verdict-" + status;
+}
+
+function paintRepeatHistory(checks) {
+  const target = element("repeat-history");
+  target.replaceChildren(...(checks.length ? checks : [make("p", "No repeat checks yet.")]).map(check => {
+    const card = make("div", undefined, "arrangement-card");
+    card.append(
+      make("h4", longDate(check.created_at)),
+      make("div", check.report.status + " — " + check.report.reason, verdictClass(check.report.status)),
+    );
+    return card;
+  }));
+}
+
+function repeatPayload() {
+  const plan = seatingState.plan;
+  const parseLoading = text => numberList(text, "repeat loading", 3).map(cells => {
+    const row = { id: cells[0], lit: Number(cells[1]) };
+    if (cells[2] !== "") row.missed = Number(cells[2]);
+    return row;
+  });
+  return {
+    reading_error: Number(element("repeat-error").value),
+    swing_limit: Number(element("repeat-swing").value),
+    check_points: numberList(element("repeat-points").value, "check point", 2)
+      .map(cells => [Number(cells[0]), Number(cells[1])]),
+    loadings: [parseLoading(element("repeat-loading-a").value),
+               parseLoading(element("repeat-loading-b").value)],
+  };
+}
+
+async function submitRepeat(event) {
+  event.preventDefault();
+  const plan = seatingState.plan;
+  if (!plan) throw new Error("Open a saved seating plan first.");
+  const saved = await fetchJSON(`/api/seating/${plan.id}/repeat`, json(repeatPayload()));
+  const report = saved.report;
+  const target = element("repeat-result");
+  target.replaceChildren(
+    make("h4", report.status, verdictClass(report.status)),
+    make("p", report.reason),
+    tableBlock(report.swing_checks, ["position", "verdict", "swing_limit", "loading_height_bands",
+                                     "reloading_difference_band"]),
+    tableBlock(report.window_checks, ["window", "limit", "verdict", "per_loading"]),
+  );
+  plan.repeat_checks = [saved, ...(plan.repeat_checks || [])];
+  paintRepeatHistory(plan.repeat_checks);
+  notice("Repeat verification recorded as " + report.status + ".");
+}
+
+function fillSeatingSample() {
+  element("seating-feet").value = rowsToText(SAMPLE_FEET);
+  element("seating-work").value = rowsToText([[4.9, 4.9], [5.1, 4.9], [5.1, 5.1], [4.9, 5.1]]);
+  element("seating-windows").value = rowsToText([["low-a", 5, 5, 10.5], ["corner", 0, 0, 11]]);
+  element("seating-shim-thickness").value = "1";
+  element("seating-shim-feet").value = "f0";
+}
+
+click("seating-preview", previewSeating);
+click("seating-save", saveSeating);
+click("seating-sample", fillSeatingSample);
+submit("repeat-form", submitRepeat);
+
 async function boot() {
   const toolData = await fetchJSON("/api/tools");
   setTools(toolData.tools);

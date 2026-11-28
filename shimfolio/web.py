@@ -14,6 +14,7 @@ from .demo import TRAINING_LABEL, TRAINING_SOURCE, survey_frames
 from .export import capture_uploads, encoded_csv, fields_for, graphic, grid_csv
 from .frame import Scene, from_upload
 from .fieldreport import field_sheets
+from .gauge_seating import plan_seating, validate_selection, verify_repeat
 from .intake import commit_capture_batch, example_manifest, stage_capture_batch
 from .restore import create_restored_survey, receipt
 from .survey_index import GROUPS, REVIEW_OPTIONS, event_timeline, search_saved
@@ -343,6 +344,46 @@ def create_app(data_root=None):
         spots = store.spot_readings(capture_id)
         return jsonify(replay_spots(store.load_frame(capture), spots))
 
+    # -- Rigid gauge-plate seating and repeat-loading verification -------
+
+    @app.post("/api/workspaces/<workspace_id>/seating/preview")
+    def seating_preview(workspace_id):
+        store.find_workspace(workspace_id)
+        return jsonify(plan_seating(payload()))
+
+    @app.post("/api/workspaces/<workspace_id>/seating")
+    def seating_save(workspace_id):
+        store.find_workspace(workspace_id)
+        data = payload()
+        plan_input = mapping(data.get("plan_input"), "Seating input")
+        plan_report = plan_seating(plan_input)  # recompute; never trust a client report
+        title = text_value(data.get("title", ""), "Seating plan title", 100)
+        selection = validate_selection(plan_report, mapping(data.get("selection"), "Seating selection"))
+        saved = store.save_seating_plan(workspace_id, title, plan_input, plan_report, selection)
+        return jsonify(saved), 201
+
+    @app.get("/api/workspaces/<workspace_id>/seating")
+    def seating_list(workspace_id):
+        return jsonify(plans=store.list_seating_plans(workspace_id))
+
+    @app.get("/api/seating/<plan_id>")
+    def seating_read(plan_id):
+        plan = store.find_seating_plan(plan_id)
+        plan["repeat_checks"] = store.list_repeat_checks(plan_id)
+        return jsonify(plan)
+
+    @app.post("/api/seating/<plan_id>/repeat")
+    def seating_repeat(plan_id):
+        plan = store.find_seating_plan(plan_id)
+        data = payload()
+        report = verify_repeat(plan["plan_input"], plan["selection"], data)
+        saved = store.save_repeat_check(plan, data, report)
+        return jsonify(saved), 201
+
+    @app.get("/api/seating/<plan_id>/repeat")
+    def seating_repeat_list(plan_id):
+        store.find_seating_plan(plan_id)
+        return jsonify(checks=store.list_repeat_checks(plan_id))
 
     return app
 

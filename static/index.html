@@ -39,6 +39,7 @@
       <nav class="tabs" aria-label="Workbench views">
         <button id="measure-tab" aria-current="page">Measure</button>
         <button id="results-tab">Saved findings <span id="result-count"></span></button>
+        <button id="seating-tab">Gauge seating</button>
         <button id="exchange-tab">Exchange</button>
       </nav>
       <section id="measure-panel">
@@ -92,6 +93,60 @@
             <a id="download-grid">Download grid</a>
             <label>Table<select id="table-choice"></select></label><a id="download-table">Download table</a>
           </div>
+        </article>
+      </section>
+      <section id="seating-panel" hidden>
+        <section class="section-head">
+          <h2>Rigid gauge-plate seating</h2>
+          <p>Enter the foot receipt rows (lit and missed mark counts), the convex work area and the low-side probe windows, then preview every standing seating pose and save the chosen shim position, pose and kept windows.</p>
+        </section>
+        <div class="seating-grid">
+          <form id="seating-form" class="seating-input">
+            <h3>Receipt ledger</h3>
+            <div class="form-columns">
+              <label>Title<input id="seating-title" maxlength="100" placeholder="Plate pose A" required></label>
+              <label>Reading error (marks)<input id="seating-error" type="number" min="0" step="any" value="0.2" required></label>
+            </div>
+            <label>Support feet (id, x, y, lit marks, missed marks)<textarea id="seating-feet" rows="7" spellcheck="false" required></textarea></label>
+            <label>Work-area convex polygon points (x, y per line)<textarea id="seating-work" rows="4" spellcheck="false" required></textarea></label>
+            <label>Probe windows (id, x, y, plate-bottom limit per line)<textarea id="seating-windows" rows="3" spellcheck="false" required></textarea></label>
+            <div class="form-columns">
+              <label>Shim thickness (marks, blank = none)<input id="seating-shim-thickness" type="number" min="0" step="any"></label>
+              <label>Shim-allowed foot ids (comma separated)<input id="seating-shim-feet" placeholder="f0, f1"></label>
+            </div>
+            <div class="tool-actions">
+              <button type="button" id="seating-preview" class="primary">Preview seating</button>
+              <button type="button" id="seating-save" disabled>Save chosen pose</button>
+              <button type="button" id="seating-sample">Load example</button>
+            </div>
+          </form>
+          <div class="seating-output">
+            <h3>Standing arrangements</h3>
+            <div id="seating-status" class="seating-status"></div>
+            <div id="seating-arrangements" class="findings"></div>
+            <h3>Window guarantees (all explaining planes)</h3>
+            <div id="seating-window-summary"></div>
+            <h3>Saved seating plans</h3>
+            <div id="seating-plans" class="findings"></div>
+          </div>
+        </div>
+        <article id="seating-detail" hidden>
+          <div class="section-head"><h3 id="seating-detail-title"></h3><p id="seating-detail-info"></p></div>
+          <div id="seating-selection"></div>
+          <form id="repeat-form" class="seating-input">
+            <h3>Receipt panel repeat — two repositioned loadings</h3>
+            <div class="form-columns">
+              <label>Reading error (marks)<input id="repeat-error" type="number" min="0" step="any" value="0.2" required></label>
+              <label>Allowed swing (marks)<input id="repeat-swing" type="number" min="0" step="any" value="1" required></label>
+            </div>
+            <label>Swing check points (x, y per line)<textarea id="repeat-points" rows="2" spellcheck="false"></textarea></label>
+            <label>First loading rows (id, lit, missed per line)<textarea id="repeat-loading-a" rows="6" spellcheck="false"></textarea></label>
+            <label>Second loading rows (id, lit, missed per line)<textarea id="repeat-loading-b" rows="6" spellcheck="false"></textarea></label>
+            <div class="tool-actions"><button type="submit" class="primary">Verify repeat loading</button></div>
+          </form>
+          <div id="repeat-result"></div>
+          <h3>Repeat-check history</h3>
+          <div id="repeat-history" class="findings"></div>
         </article>
       </section>
       <section id="exchange-panel" hidden>
