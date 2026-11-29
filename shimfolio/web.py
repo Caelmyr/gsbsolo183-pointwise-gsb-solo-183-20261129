@@ -23,6 +23,7 @@ from .render import LAYERS, PALETTES, inspection_view, png_bytes, result_image
 from .reviews import change_status, review_directory
 from .spot_sheet import contact_sheet, replay_spots
 from .store import BrokenEvidence, MissingRecord, StaleRecord, WorkspaceStore
+from .slide_store import SlideStore
 from .values import InputError, boolean, integer, mapping, sequence, text_value
 
 
@@ -68,6 +69,8 @@ def create_app(data_root=None):
     app.config["MAX_FORM_MEMORY_SIZE"] = 600 * 1024
     app.config["MAX_FORM_PARTS"] = 30
     store = WorkspaceStore(data_root or os.getenv("SHIMFOLIO_DATA", "data"))
+    from .slide_routes import register_slide_routes
+    register_slide_routes(app, SlideStore(store))
 
     @app.after_request
     def shape_response(response):

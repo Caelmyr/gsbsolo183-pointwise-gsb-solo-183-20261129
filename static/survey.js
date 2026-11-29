@@ -2,6 +2,7 @@
 
 const element = id => document.getElementById(id);
 const state = { workspaces: [], captures: [], survey: null, current: null, spots: [], tools: {}, points: [], pixel: null, results: [], active: null, tab: "measure", batch: null };
+window.state = state;
 const labels = {
   minimum_cover:"Required coverage", min_coverage:"Required scale support",
   minimum_support:"Required image support", blue_trace_threshold:"Blue trace-cue threshold",
@@ -24,7 +25,7 @@ const palettes = {
   gray:"linear-gradient(90deg,#161719,#f8f8f8)",
   moss:"linear-gradient(90deg,#0a181a,#167053,#abc069,#f9efa7)",
 };
-const tabs = ["measure", "results", "exchange"];
+const tabs = ["measure", "results", "slide", "exchange"];
 
 const fetchJSON = async (url, opts = {}) => {
   const response = await fetch(url, opts);
@@ -114,6 +115,7 @@ async function loadSurvey(id, selected) {
   }
   await listFindings();
   remember();
+  if (window.slideLedger) window.slideLedger.loadCabinets().catch(err);
 }
 function remember() {
   if (state.survey) localStorage.setItem("shimfolio-last", JSON.stringify({survey:state.survey.id,capture:state.current?.id}));

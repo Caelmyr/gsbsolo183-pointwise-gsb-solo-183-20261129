@@ -7,6 +7,7 @@
   <title>ShimFolio · Shim projection inspection</title>
   <link rel="stylesheet" href="/assets/survey.css">
   <script src="/assets/survey.js" defer></script>
+  <script src="/assets/slide.js" defer></script>
 </head>
 <body>
   <header class="masthead">
@@ -39,6 +40,7 @@
       <nav class="tabs" aria-label="Workbench views">
         <button id="measure-tab" aria-current="page">Measure</button>
         <button id="results-tab">Saved findings <span id="result-count"></span></button>
+        <button id="slide-tab">Receipt panel repeat</button>
         <button id="exchange-tab">Exchange</button>
       </nav>
       <section id="measure-panel">
@@ -93,6 +95,74 @@
             <label>Table<select id="table-choice"></select></label><a id="download-table">Download table</a>
           </div>
         </article>
+      </section>
+      <section id="slide-panel" hidden>
+        <section class="section-head">
+          <h2>Sliding stage ledger</h2>
+          <p>Import a cabinet card and work order, see every actually performable bill of scenes, then save the adopted push sequence. Repairs attach their own re-photographs to each work order.</p>
+        </section>
+        <div class="slide-grid">
+          <div class="slide-col">
+            <h3>Cabinet card</h3>
+            <label>Cabinet<input id="slide-cabinet-select" aria-label="Cabinet card"></label>
+            <details open>
+              <summary>Import or edit cabinet card (JSON)</summary>
+              <textarea id="slide-cabinet-json" rows="12" placeholder='{"title":"...","seats":[{"seat":"L1","role":"inlet","plate":["L1"]}],"runs":[{"ends":["L1","L2"],"kind":"lane","open":true}]}'></textarea>
+              <div class="slide-actions">
+                <button id="slide-save-cabinet" type="button">Save cabinet</button>
+                <button id="slide-sample-cabinet" type="button">Load sample card</button>
+              </div>
+              <p id="slide-cabinet-status" class="slide-status" aria-live="polite"></p>
+            </details>
+            <details>
+              <summary>Attach cabinet photographs</summary>
+              <form id="slide-photo-form">
+                <label>Photo name<input name="name" maxlength="100" placeholder="Cabinet front view" required></label>
+                <label>Original photo<input name="photo" type="file" accept=".png,.tif,.tiff,.jpg,.jpeg,.webp" required></label>
+                <button type="submit">Import photo</button>
+              </form>
+              <div id="slide-photo-list" class="slide-photos"></div>
+            </details>
+            <h3>Work order</h3>
+            <label>Work order for this cabinet<select id="slide-order-select" aria-label="Work order"></select></label>
+            <details open>
+              <summary>Import work order (original tiles, start facing, scene list)</summary>
+              <textarea id="slide-order-json" rows="12" placeholder='{"tiles":["A","B"],"facing":[{"seat":"L1","tile":null}],"scenes":[{"name":"Scene 1","wants":[{"seat":"L2","tile":"A"}]}]}'></textarea>
+              <label>Order label<input id="slide-order-label" maxlength="100" placeholder="2026-11 evening bill"></label>
+              <div class="slide-actions"><button id="slide-save-order" type="button">Save work order</button><button id="slide-sample-order" type="button">Load sample order</button></div>
+              <p id="slide-order-status" class="slide-status" aria-live="polite"></p>
+            </details>
+          </div>
+          <div class="slide-col">
+            <h3>Performable bills</h3>
+            <div class="slide-actions">
+              <button id="slide-plan" type="button" class="primary">Plan performances</button>
+            </div>
+            <p id="slide-plan-status" class="slide-status" aria-live="polite"></p>
+            <label>Alternative equally complete bills<select id="slide-solution-select" aria-label="Alternative performances"></select></label>
+            <div id="slide-solution-detail"></div>
+            <label>Finding label<input id="slide-finding-label" maxlength="120" placeholder="Adopted Friday performance"></label>
+            <div class="slide-actions">
+              <button id="slide-save-finding" type="button">Save finding</button>
+              <button id="slide-verify-finding" type="button" class="primary" disabled>Verify finding</button>
+            </div>
+            <div id="slide-findings"></div>
+          </div>
+          <div class="slide-col">
+            <h3>Repair intake · Receipt panel repeat</h3>
+            <p>Each work order keeps its own repair dropdown and independent re-photographs. An inventory only confirms the same tile set and one empty seat; it is never accepted as a legal slide.</p>
+            <details open>
+              <summary>Independent re-photographs (nameplate and gate-lamp readings)</summary>
+              <textarea id="slide-repair-json" rows="10" placeholder='[{"tile":"A","seat":"L2","plate":["L2"],"lamp_seat":"L2"},{"tile":"B","plate":[null]}]'></textarea>
+              <label>Repair label<input id="slide-repair-label" maxlength="120" placeholder="Returned cabinet #183"></label>
+              <label>Optional claimed push sequence (leave empty for inventory-only return)<textarea id="slide-repair-moves" rows="5" placeholder='[{"tile":"A","from":"L2","to":"L1"}]'></textarea></label>
+              <div class="slide-actions"><button id="slide-save-repair" type="button">Submit repair intake</button></div>
+              <p id="slide-repair-status" class="slide-status" aria-live="polite"></p>
+            </details>
+            <label>Repairs for the selected work order<select id="slide-repair-select" aria-label="Repair records"></select></label>
+            <div id="slide-repair-detail"></div>
+          </div>
+        </div>
       </section>
       <section id="exchange-panel" hidden>
         <section class="section-head"><h2>Evidence exchange</h2><p>Package selected findings with their source photographs for a field handoff.</p></section>
